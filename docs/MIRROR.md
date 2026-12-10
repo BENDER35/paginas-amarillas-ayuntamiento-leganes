@@ -13,15 +13,26 @@ todas *fast-forward only* (si un destino ya tiene esos commits, responde
 
 | Dirección | Mecanismo | Archivo |
 |---|---|---|
-| **GitHub → GitLab** | GitHub Action al hacer push a `main` y al etiquetar `v*` (requiere el secreto `GITLAB_MIRROR_TOKEN`; aquí es un *Project Access Token* de GitLab con `write_repository`). El *pull mirror* nativo de GitLab devuelve **403** en esta cuenta/plan (comprobado en proyectos hermanos vía API `PUT /projects/:id/mirror/pull`), por eso este es el mecanismo | `.github/workflows/mirror-a-gitlab.yml` |
+| **GitHub → GitLab** | GitHub Action al hacer push a `main` y al etiquetar `v*` (requiere el secreto `GITLAB_MIRROR_TOKEN`; aquí es un *Project Access Token* de GitLab con `write_repository`, creado por API, caduca el 2027-12-10). El *pull mirror* nativo de GitLab devuelve **403** en esta cuenta/plan (comprobado en proyectos hermanos vía API `PUT /projects/:id/mirror/pull`), por eso este es el mecanismo | `.github/workflows/mirror-a-gitlab.yml` |
 | **GitLab → GitHub** | Trabajo de GitLab CI en cada pipeline de `main` (requiere la variable `GH_MIRROR_TOKEN`) | `.gitlab-ci.yml` → `mirror-a-github` |
 | **GitLab → GitHub (red de seguridad)** | Sondeo cada 10 min desde GitHub Actions: si GitLab va por delante, hace push a GitHub. No gasta cuota de GitLab CI y no necesita secretos (fetch público de GitLab + token automático de GitHub) | `.github/workflows/mirror-desde-gitlab.yml` |
 | **Manual asistido** | Script local que baja de ambos, detecta divergencias y empuja solo al que va detrás | `scripts/mirror_push.sh` |
 
-## Verificación (pendiente de rellenar tras la prueba en vivo)
+## Verificación (lo que se comprobó el 2026-12-10, en vivo en ambos sentidos)
 
-Se comprobará en ambos sentidos con commits vacíos de verificación empujados
-solo a un lado, y se actualizará esta sección con los SHA resultantes.
+1. **GitHub → GitLab:** un commit vacío pushed **solo a GitHub** (`22ea0d7`) llegó a GitLab
+   con el push automático a `main`, sin tocar GitLab a mano (workflow `mirror-a-gitlab`:
+   «`0e17690..22ea0d7  main -> main`», Espejo GitHub -> GitLab hecho: 22ea0d7).
+2. **GitLab → GitHub:** un commit vacío pushed **solo a GitLab** (`123dc65`) apareció en
+   GitHub minutos después al lanzar el sondeo `mirror-desde-gitlab.yml` («GitLab va por
+   delante: empujando a GitHub (fast-forward)… Espejo GitLab -> GitHub hecho: 123dc65»).
+3. **Estado final:** `git ls-remote` de ambos remotos dan el mismo SHA en `main`.
+
+Esos dos commits vacíos («verificacion espejo…») quedan en el historial a propósito:
+son la evidencia de la prueba. Los pipelines de **GitLab CI** en cambio aparecen en
+`failed` por `ci_quota_exceeded` (cuota de CI de la cuenta, ajena al código: la misma
+batería pasa en local y en GitHub Actions); por eso la dirección GitLab → GitHub usa
+además el **sondeo cada 10 min**, que no consume cuota de GitLab CI.
 
 ```bash
 git ls-remote origin refs/heads/main   # mismo SHA
